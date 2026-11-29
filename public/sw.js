@@ -12,7 +12,7 @@ self.addEventListener('push', (event) => {
       requireInteraction: true,
       dir: 'rtl',
       lang: 'he',
-      icon: '/icon.svg',
+      icon: '/icon-192.png',
       tag: data.tag || 'mandatory-alert',
     }),
   )
