@@ -34,9 +34,11 @@ export function AppShell() {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
           <div className="flex flex-col">
             <h1 className="font-heading text-xl font-bold">הזמנות ספקים</h1>
-            <p className="text-xs text-primary-foreground/75">
-              {new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())}
-            </p>
+  <p className="min-h-4 text-xs text-primary-foreground/75">
+  {hydrated
+    ? new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())
+    : null}
+  </p>
           </div>
           <div className="flex items-center gap-1">
             <Button
