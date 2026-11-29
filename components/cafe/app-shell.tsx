@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Bell, History, Pencil, Plus } from 'lucide-react'
+import { Bell, History, Lock, Pencil, Plus, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { cn } from '@/lib/utils'
@@ -13,6 +13,8 @@ import { AlertsSheet } from './alerts-sheet'
 import { Checklist } from './checklist'
 import { HistorySheet } from './history-sheet'
 import { MessagePanel } from './message-panel'
+import { useLockApp } from './onboarding-gate'
+import { SettingsDialog } from './settings-dialog'
 import { SupplierDialog } from './supplier-dialog'
 import { useAlarmEngine } from './use-alarm-engine'
 
@@ -21,6 +23,8 @@ export function AppShell() {
   const activeAlarm = useAlarmEngine()
   const [alertsOpen, setAlertsOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const lockApp = useLockApp()
   const [supplierDialog, setSupplierDialog] = useState<'new' | 'edit' | null>(null)
 
   const supplier = state.suppliers.find((s) => s.id === activeSupplierId) ?? state.suppliers[0] ?? null
@@ -41,6 +45,26 @@ export function AppShell() {
   </p>
           </div>
           <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon-lg"
+              className="text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground"
+              aria-label="נעל אפליקציה"
+              title="נעל אפליקציה"
+              onClick={lockApp}
+            >
+              <Lock className="size-5" aria-hidden />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-lg"
+              className="text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground"
+              aria-label="הגדרות"
+              title="הגדרות"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Settings className="size-5" aria-hidden />
+            </Button>
             <Button
               variant="ghost"
               size="icon-lg"
@@ -159,6 +183,7 @@ export function AppShell() {
       />
       <AlertsSheet open={alertsOpen} onOpenChange={setAlertsOpen} />
       <HistorySheet open={historyOpen} onOpenChange={setHistoryOpen} />
+      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       {activeAlarm && <AlarmOverlay key={activeAlarm.id} alert={activeAlarm} />}
       <Toaster position="top-center" dir="rtl" richColors />
     </div>
