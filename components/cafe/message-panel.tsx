@@ -1,15 +1,38 @@
 'use client'
 
 import { useState } from 'react'
-import { CalendarClock, Copy, Loader2, MessageCircle, RotateCcw, Send, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  CalendarClock,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Loader2,
+  RotateCcw,
+  Send,
+  X,
+  Zap,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { getMessage, isValidPhone, sendViaApi, todayKey, waMeLink } from '@/lib/order-utils'
 import { useStore } from '@/lib/store'
 import type { Supplier } from '@/lib/types'
+
+type SendState =
+  | { kind: 'idle' }
+  | { kind: 'confirm' }
+  | { kind: 'sending' }
+  | { kind: 'sent'; time: string; supplierName: string }
+  | { kind: 'error'; message: string }
+
+function formatTime(date = new Date()) {
+  return new Intl.DateTimeFormat('he-IL', { hour: '2-digit', minute: '2-digit', hour12: false }).format(date)
+}
 
 export function MessagePanel({ supplier }: { supplier: Supplier }) {
   const { state, actions } = useStore()
@@ -19,35 +42,43 @@ export function MessagePanel({ supplier }: { supplier: Supplier }) {
   const isCustom = draft?.customMessage != null
   const phoneOk = isValidPhone(supplier.phone)
   const sentToday = state.completions[supplier.id] === todayKey()
-  const [sending, setSending] = useState(false)
+  const quickSend = state.quickSend ?? false
+  const [send, setSend] = useState<SendState>({ kind: 'idle' })
   const [scheduleTime, setScheduleTime] = useState('')
   const scheduled = state.scheduled.filter(
     (job) => job.supplierId === supplier.id && job.date === todayKey() && job.status !== 'sent',
   )
-  const canSend = itemCount > 0 || isCustom
+  const canSend = (itemCount > 0 || isCustom) && phoneOk
+  const sending = send.kind === 'sending'
 
-  function completeOrder(status: 'auto' | 'manual') {
-    actions.logOrder(supplier.id, status, message)
-    actions.markCompleted(supplier.id)
-  }
-
-  function sendManual() {
-    window.open(waMeLink(supplier.phone, message), '_blank', 'noopener,noreferrer')
-    completeOrder('manual')
-    toast.success(`ההזמנה ל${supplier.name} נפתחה בוואטסאפ ונרשמה בהיסטוריה`)
-  }
-
-  async function sendAuto() {
-    setSending(true)
+  async function dispatchDirect() {
+    const text = message
+    const items = Object.entries(draft?.lines ?? {}).map(([itemId, line]) => ({
+      name: supplier.items.find((it) => it.id === itemId)?.name ?? itemId,
+      qty: line.qty,
+      unit: line.unit,
+      note: line.note,
+    }))
+    setSend({ kind: 'sending' })
     try {
-      await sendViaApi(supplier.phone, message)
-      completeOrder('auto')
-      toast.success(`ההזמנה נשלחה אוטומטית ל${supplier.name}`)
+      await sendViaApi(supplier.phone, text, { supplierId: supplier.id, supplierName: supplier.name, items })
+      actions.completeOrder(supplier.id, 'auto', text)
+      setSend({ kind: 'sent', time: formatTime(), supplierName: supplier.name })
     } catch (err) {
-      toast.error((err as Error).message)
-    } finally {
-      setSending(false)
+      setSend({ kind: 'error', message: (err as Error).message })
     }
+  }
+
+  function onPrimary() {
+    if (quickSend) dispatchDirect()
+    else setSend({ kind: 'confirm' })
+  }
+
+  function openInWhatsApp() {
+    window.open(waMeLink(supplier.phone, message), '_blank', 'noopener,noreferrer')
+    actions.completeOrder(supplier.id, 'manual', message)
+    setSend({ kind: 'idle' })
+    toast.success(`ההזמנה ל${supplier.name} נפתחה בוואטסאפ ונרשמה בהיסטוריה`)
   }
 
   async function copy() {
@@ -92,18 +123,12 @@ export function MessagePanel({ supplier }: { supplier: Supplier }) {
         />
         <div className="flex items-center justify-between gap-2 border-t border-dashed px-3 py-2 text-xs text-muted-foreground">
           <span>{isCustom ? 'נערך ידנית' : `${itemCount} פריטים · מתעדכן אוטומטית`}</span>
-          <div className="flex gap-1">
-            {isCustom && (
-              <Button variant="ghost" size="xs" onClick={() => actions.setCustomMessage(supplier.id, null)}>
-                <RotateCcw aria-hidden />
-                אפס לרשימה
-              </Button>
-            )}
-            <Button variant="ghost" size="xs" onClick={copy}>
-              <Copy aria-hidden />
-              העתק
+          {isCustom && (
+            <Button variant="ghost" size="xs" onClick={() => actions.setCustomMessage(supplier.id, null)}>
+              <RotateCcw aria-hidden />
+              אפס לרשימה
             </Button>
-          </div>
+          )}
         </div>
       </div>
 
@@ -113,20 +138,106 @@ export function MessagePanel({ supplier }: { supplier: Supplier }) {
         </p>
       )}
 
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Button size="lg" className="h-12 text-base" onClick={sendManual} disabled={!canSend || !phoneOk}>
-          <MessageCircle aria-hidden />
-          שלח בוואטסאפ
-        </Button>
+      <div aria-live="polite" className="flex flex-col gap-2 empty:hidden">
+        {send.kind === 'sent' && (
+          <div
+            role="status"
+            className="flex items-start gap-3 rounded-xl bg-primary px-4 py-3 text-primary-foreground shadow-sm"
+          >
+            <CheckCircle2 className="mt-0.5 size-6 shrink-0" aria-hidden />
+            <div className="flex flex-1 flex-col gap-0.5">
+              <p className="font-semibold text-pretty">
+                {'ההזמנה נשלחה בהצלחה ל-'}
+                {send.supplierName}
+                {' בשעה '}
+                <span dir="ltr">{send.time}</span>
+                {' ✓'}
+              </p>
+              <p className="text-sm text-primary-foreground/80">נרשמה בהיסטוריה, הרשימה אופסה והתראות החובה נסגרו להיום.</p>
+            </div>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="סגור הודעה"
+              className="text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground"
+              onClick={() => setSend({ kind: 'idle' })}
+            >
+              <X aria-hidden />
+            </Button>
+          </div>
+        )}
+
+        {send.kind === 'error' && (
+          <div role="alert" className="flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3">
+            <AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden />
+            <div className="flex flex-1 flex-col gap-0.5">
+              <p className="font-semibold text-destructive">השליחה נכשלה</p>
+              <p className="text-sm break-words text-foreground/80">{send.message}</p>
+              <p className="text-sm text-muted-foreground">אפשר לנסות שוב, לפתוח בוואטסאפ או להעתיק את ההודעה.</p>
+            </div>
+          </div>
+        )}
+
+        {send.kind === 'confirm' && (
+          <div className="flex flex-col gap-3 rounded-xl border-2 border-primary bg-card p-3">
+            <p className="font-medium text-pretty">
+              {'לשלוח עכשיו ל-'}
+              {supplier.name} (<span dir="ltr">{supplier.phone}</span>)?
+            </p>
+            <div className="flex gap-2">
+              <Button className="h-11 flex-1 text-base" onClick={dispatchDirect} autoFocus>
+                <Send aria-hidden />
+                כן, שלח
+              </Button>
+              <Button variant="outline" className="h-11" onClick={() => setSend({ kind: 'idle' })}>
+                ביטול
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {send.kind !== 'confirm' && (
         <Button
           size="lg"
-          variant="outline"
-          className="h-12 text-base"
-          onClick={sendAuto}
-          disabled={!canSend || !phoneOk || sending}
+          className="h-14 w-full text-lg font-semibold shadow-md"
+          onClick={onPrimary}
+          disabled={!canSend || sending}
+          aria-busy={sending}
         >
-          {sending ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
-          שליחה אוטומטית
+          {sending ? (
+            <>
+              <Loader2 className="size-5 animate-spin" aria-hidden />
+              שולח הודעה לוואטסאפ של הספק...
+            </>
+          ) : (
+            <>
+              {quickSend ? <Zap className="size-5" aria-hidden /> : <Send className="size-5" aria-hidden />}
+              {send.kind === 'error' ? 'נסה שוב לשלוח ישירות' : 'שלח הזמנה ישירות לוואטסאפ'}
+            </>
+          )}
+        </Button>
+      )}
+
+      <div className="flex items-center justify-between gap-3 rounded-xl bg-muted px-3 py-2.5">
+        <Label htmlFor="quick-send" className="flex flex-col items-start gap-0.5">
+          <span className="flex items-center gap-1.5 text-sm font-medium">
+            <Zap className="size-4 text-accent" aria-hidden />
+            שליחה מהירה בלחיצה אחת
+          </span>
+          <span className="text-xs font-normal text-muted-foreground">שולח מיד, בלי שלב אישור</span>
+        </Label>
+        <Switch id="quick-send" checked={quickSend} onCheckedChange={actions.setQuickSend} />
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="outline" onClick={openInWhatsApp} disabled={!canSend || sending}>
+          <ExternalLink aria-hidden />
+          פתח באפליקציית וואטסאפ
+        </Button>
+        <Button variant="outline" onClick={copy} disabled={sending}>
+          <Copy aria-hidden />
+          העתק הודעה
         </Button>
       </div>
 
@@ -144,7 +255,7 @@ export function MessagePanel({ supplier }: { supplier: Supplier }) {
             className="flex-1"
             dir="ltr"
           />
-          <Button type="submit" variant="secondary" disabled={!scheduleTime || !canSend || !phoneOk}>
+          <Button type="submit" variant="secondary" disabled={!scheduleTime || !canSend}>
             תזמן
           </Button>
         </div>

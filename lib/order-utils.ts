@@ -81,13 +81,22 @@ export function formatTime(ts: number) {
   return new Intl.DateTimeFormat('he-IL', { hour: '2-digit', minute: '2-digit' }).format(ts)
 }
 
-export async function sendViaApi(phone: string, message: string) {
-  const res = await fetch('/api/whatsapp/send', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone, message }),
-  })
-  const data = (await res.json().catch(() => ({}))) as { error?: string }
-  if (!res.ok) throw new Error(data.error || 'שליחה נכשלה')
+export async function sendViaApi(
+  phone: string,
+  message: string,
+  meta: { supplierId?: string; supplierName?: string; items?: unknown } = {},
+) {
+  let res: Response
+  try {
+    res = await fetch('/api/whatsapp/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone, message, ...meta }),
+    })
+  } catch {
+    throw new Error('אין חיבור לאינטרנט. נסו לפתוח בוואטסאפ או להעתיק את ההודעה.')
+  }
+  const data = (await res.json().catch(() => ({}))) as { success?: boolean; idMessage?: string; error?: string }
+  if (!res.ok || !data.success) throw new Error(data.error || 'שליחה נכשלה')
   return data
 }

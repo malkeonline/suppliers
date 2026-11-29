@@ -204,6 +204,37 @@ function createActions(update: Updater) {
         return { ...s, history: [entry, ...s.history].slice(0, MAX_HISTORY) }
       })
     },
+    /** Logs the order, marks the supplier done today, closes its mandatory alerts and resets the draft. */
+    completeOrder(supplierId: string, status: OrderStatus, message: string) {
+      update((s) => {
+        const supplier = s.suppliers.find((sup) => sup.id === supplierId)
+        if (!supplier) return s
+        const entry = {
+          id: uid(),
+          supplierId,
+          supplierName: supplier.name,
+          timestamp: Date.now(),
+          status,
+          message,
+          lines: s.drafts[supplierId]?.lines ?? {},
+        }
+        let next: AppState = {
+          ...s,
+          history: [entry, ...s.history].slice(0, MAX_HISTORY),
+          completions: { ...s.completions, [supplierId]: todayKey() },
+          drafts: { ...s.drafts, [supplierId]: { lines: {}, customMessage: null } },
+        }
+        for (const alert of s.alerts) {
+          if (alert.supplierId === supplierId) {
+            next = patchStatus(next, alert.id, { acknowledged: true, snoozedUntil: null })
+          }
+        }
+        return next
+      })
+    },
+    setQuickSend(quickSend: boolean) {
+      update((s) => ({ ...s, quickSend }))
+    },
     restoreOrder(logId: string) {
       update((s) => {
         const entry = s.history.find((h) => h.id === logId)

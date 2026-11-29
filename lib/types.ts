@@ -81,4 +81,5 @@ export type AppState = {
   history: OrderLog[]
   scheduled: ScheduledSend[]
   managerPhone: string
+  quickSend?: boolean
 }

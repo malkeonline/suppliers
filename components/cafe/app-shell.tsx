@@ -123,7 +123,7 @@ export function AppShell() {
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start">
               <Checklist supplier={supplier} />
               <div id="order-panel" className="scroll-mt-32 lg:sticky lg:top-36">
-                <MessagePanel supplier={supplier} />
+                <MessagePanel key={supplier.id} supplier={supplier} />
               </div>
             </div>
           </>
