@@ -1,11 +1,31 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { BellRing, Download, LockKeyhole, RefreshCw, Share, SquarePlus, Smartphone } from 'lucide-react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  BellRing,
+  Download,
+  LockKeyhole,
+  LockOpen,
+  RefreshCw,
+  ScanFace,
+  Share,
+  ShieldCheck,
+  SquarePlus,
+  Smartphone,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { registerServiceWorker } from '@/lib/alerts'
-import { getPin, isUnlocked, setUnlocked } from '@/lib/pin'
-import { PinPad } from './pin-pad'
+import {
+  describeError,
+  disableFaceLock,
+  enableFaceLock,
+  getLockMode,
+  isBiometricAvailable,
+  isUnlocked,
+  setUnlocked,
+  verifyFaceLock,
+  type LockMode,
+} from '@/lib/biometric'
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>
@@ -45,19 +65,31 @@ function readEnv(): Env {
   }
 }
 
-const LockContext = createContext<() => void>(() => {})
-export const useLockApp = () => useContext(LockContext)
+type LockContextValue = {
+  lock: () => void
+  faceLockEnabled: boolean
+  setLockMode: (mode: LockMode) => void
+}
+
+const LockContext = createContext<LockContextValue>({
+  lock: () => {},
+  faceLockEnabled: false,
+  setLockMode: () => {},
+})
+export const useAppLock = () => useContext(LockContext)
 
 export function OnboardingGate({ children }: { children: ReactNode }) {
   const [env, setEnv] = useState<Env | null>(null)
   const [desktopSkip, setDesktopSkip] = useState(false)
   const [unlocked, setUnlockedState] = useState(false)
+  const [lockMode, setLockMode] = useState<LockMode | null>(null)
 
   const refresh = useCallback(() => setEnv(readEnv()), [])
 
   useEffect(() => {
     refresh()
     setUnlockedState(isUnlocked())
+    setLockMode(getLockMode())
     setDesktopSkip(sessionStorage.getItem(SKIP_KEY) === '1')
     const onVisible = () => document.visibilityState === 'visible' && refresh()
     document.addEventListener('visibilitychange', onVisible)
@@ -72,6 +104,17 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
     setUnlocked(false)
     setUnlockedState(false)
   }, [])
+
+  const chooseMode = useCallback((mode: LockMode) => {
+    setLockMode(mode)
+    setUnlocked(true)
+    setUnlockedState(true)
+  }, [])
+
+  const lockValue = useMemo(
+    () => ({ lock, faceLockEnabled: lockMode === 'faceid', setLockMode: chooseMode }),
+    [lock, lockMode, chooseMode],
+  )
 
   const skipForDesktop = () => {
     sessionStorage.setItem(SKIP_KEY, '1')
@@ -96,9 +139,11 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
     )
   }
 
-  if (!unlocked) {
+  if (lockMode === null) return <LockChoiceStep onChosen={chooseMode} />
+
+  if (lockMode === 'faceid' && !unlocked) {
     return (
-      <PinStep
+      <FaceUnlockStep
         onUnlock={() => {
           setUnlocked(true)
           setUnlockedState(true)
@@ -107,7 +152,7 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
     )
   }
 
-  return <LockContext.Provider value={lock}>{children}</LockContext.Provider>
+  return <LockContext.Provider value={lockValue}>{children}</LockContext.Provider>
 }
 
 function GateScreen({
@@ -318,19 +363,115 @@ function NotificationStep({
   )
 }
 
-function PinStep({ onUnlock }: { onUnlock: () => void }) {
-  const verify = useCallback(
-    (pin: string) => {
-      if (pin !== getPin()) return false
-      onUnlock()
-      return true
-    },
-    [onUnlock],
-  )
+function LockChoiceStep({ onChosen }: { onChosen: (mode: LockMode) => void }) {
+  const [available, setAvailable] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    isBiometricAvailable().then(setAvailable)
+  }, [])
+
+  const enable = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await enableFaceLock()
+      onChosen('faceid')
+    } catch (e) {
+      setError(describeError(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const skip = () => {
+    disableFaceLock()
+    onChosen('none')
+  }
 
   return (
-    <GateScreen step={3} icon={<LockKeyhole className="size-5" aria-hidden />} title="הזן קוד גישה">
-      <PinPad onSubmit={verify} />
+    <GateScreen
+      step={3}
+      icon={<ShieldCheck className="size-5" aria-hidden />}
+      title="אבטחת האפליקציה (זיהוי פנים / Face ID)"
+      description="בחרו אם לנעול את האפליקציה בזיהוי הפנים של המכשיר. אפשר לשנות זאת בכל עת בהגדרות."
+    >
+      <div className="flex w-full flex-col gap-3">
+        <Button
+          size="lg"
+          className="h-auto min-h-16 w-full flex-col gap-0.5 py-3 text-lg"
+          onClick={enable}
+          disabled={busy || available === false}
+        >
+          <span className="flex items-center gap-2">
+            <ScanFace className="size-5" aria-hidden />
+            {busy ? 'ממתין לזיהוי...' : 'הפעל זיהוי פנים (מומלץ)'}
+          </span>
+          <span className="text-sm font-normal text-primary-foreground/80">
+            {available === false ? 'המכשיר לא תומך בזיהוי ביומטרי' : 'ייפתח אוטומטית בכל כניסה'}
+          </span>
+        </Button>
+        <Button variant="outline" size="lg" className="h-14 w-full text-base" onClick={skip} disabled={busy}>
+          <LockOpen className="size-5" aria-hidden />
+          המשך ללא נעילה
+        </Button>
+        <p role="alert" className="min-h-5 text-center text-sm font-medium text-destructive">
+          {error}
+        </p>
+      </div>
+    </GateScreen>
+  )
+}
+
+function FaceUnlockStep({ onUnlock }: { onUnlock: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const started = useRef(false)
+
+  const verify = useCallback(async () => {
+    setBusy(true)
+    setError('')
+    try {
+      if (await verifyFaceLock()) onUnlock()
+      else setError('הזיהוי נכשל. נסו שוב.')
+    } catch (e) {
+      setError(describeError(e))
+    } finally {
+      setBusy(false)
+    }
+  }, [onUnlock])
+
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    verify()
+  }, [verify])
+
+  return (
+    <GateScreen
+      step={3}
+      icon={<LockKeyhole className="size-5" aria-hidden />}
+      title="האפליקציה נעולה"
+      description="השתמשו בזיהוי הפנים של המכשיר כדי להיכנס."
+    >
+      <div className="flex w-full flex-col items-center gap-4">
+        <button
+          type="button"
+          onClick={verify}
+          disabled={busy}
+          aria-label="פתח עם זיהוי פנים"
+          className="flex size-32 items-center justify-center rounded-full bg-primary/10 text-primary outline-none transition-colors hover:bg-primary/15 focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-60"
+        >
+          <ScanFace className={busy ? 'size-16 animate-pulse' : 'size-16'} aria-hidden />
+        </button>
+        <Button size="lg" className="h-14 w-full text-lg" onClick={verify} disabled={busy}>
+          {busy ? 'ממתין לזיהוי...' : 'פתח עם זיהוי פנים'}
+        </Button>
+        <p role="alert" className="min-h-5 text-center text-sm font-medium text-destructive">
+          {error}
+        </p>
+      </div>
     </GateScreen>
   )
 }

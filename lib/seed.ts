@@ -16,6 +16,55 @@ function items(prefix: string, categories: Record<string, Row[]>): Item[] {
   )
 }
 
+export const rahatSupplier: Supplier = {
+  id: 'rahat',
+  name: 'רהט',
+  phone: '0500000000',
+  greeting: 'היי, הזמנה מרהט:',
+  footer: 'תודה!',
+  items: items('rahat', {
+    'כוסות ומכסים': [
+      ['כוס אספרסו', 'שרוול', 1, false],
+      ['כוס 9oz', 'שרוול', 1, false],
+      ['מכסה 9', 'שרוול', 1, false],
+      ['כוס 12oz', 'שרוול', 1, false],
+      ['מכסה 12', 'שרוול', 1, false],
+      ['כוס אייס', 'שרוול', 1, false],
+      ['מכסה כיפה', 'שרוול', 1, false],
+      ['מכסה 95 שטוח עם חור', 'שרוול', 1, false],
+      ['מנשא כוסות', 'חבילה', 1, false],
+      ['חבק', 'חבילה', 1, false],
+      ['בוחשנים', 'חבילה', 1, false],
+      ['קשים', 'חבילה', 1, false],
+    ],
+    'אריזות וקופסאות': [
+      ['קערת נעם', 'חבילה', 1, false],
+      ['מכסה נעם', 'חבילה', 1, false],
+      ['קופסת פיצה', 'חבילה', 1, false],
+      ['שקיות 12 לבן', 'חבילה', 1, false],
+      ['שקית פיתה', 'חבילה', 1, false],
+      ['שקית דליה', 'חבילה', 1, false],
+      ['שקיות זבל', 'גליל', 1, false],
+      ['נייר אפייה', 'חבילה', 1, false],
+      ['נילון נצמד', 'גליל', 1, false],
+    ],
+    'נייר וניקיון': [
+      ['נייר טואלט', 'חבילה', 1, false],
+      ['תעשיית נייר', 'גליל', 1, false],
+      ['צץ רץ', 'חבילה', 1, false],
+      ['מפיות', 'חבילה', 1, false],
+      ['מילוי מגבונים', 'חבילה', 1, false],
+      ['אקונומיקה', 'ג׳ריקן', 1, false],
+      ['נוזל כלים DG-731', 'ג׳ריקן', 1, false],
+      ['סיגל 60', 'יח׳', 1, false],
+      ['כפפות L', 'קופסה', 1, false],
+    ],
+  }),
+  categories: ['כוסות ומכסים', 'אריזות וקופסאות', 'נייר וניקיון'],
+}
+
+export const SEED_VERSION = 2
+
 const suppliers: Supplier[] = [
   {
     id: 'cohen',
@@ -140,13 +189,14 @@ const suppliers: Supplier[] = [
       ],
     }),
   },
+  rahatSupplier,
 ]
 
 export const STORAGE_KEY = 'cafe-orders-v1'
 
 export function createSeedState(): AppState {
   return {
-    version: 1,
+    version: SEED_VERSION,
     suppliers,
     drafts: {},
     alerts: [

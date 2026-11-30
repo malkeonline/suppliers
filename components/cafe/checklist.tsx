@@ -1,22 +1,34 @@
 'use client'
 
 import { useState } from 'react'
-import { Eraser, Minus, Pencil, Plus, Star } from 'lucide-react'
+import { ChevronDown, ChevronUp, Eraser, Minus, Pencil, Plus, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import { groupByCategory } from '@/lib/order-utils'
+import { categoryOf, getCategories, groupSupplierItems } from '@/lib/order-utils'
 import { useStore } from '@/lib/store'
 import type { DraftLine, Item, Supplier } from '@/lib/types'
+import { ALL_CATEGORIES } from './category-bar'
 import { COMMON_UNITS, ItemDialog } from './item-dialog'
 
-export function Checklist({ supplier }: { supplier: Supplier }) {
+export function Checklist({
+  supplier,
+  category = ALL_CATEGORIES,
+  editMode = false,
+}: {
+  supplier: Supplier
+  category?: string
+  editMode?: boolean
+}) {
   const { state, actions } = useStore()
   const lines = state.drafts[supplier.id]?.lines ?? {}
   const [editing, setEditing] = useState<{ item: Item | null; category?: string } | null>(null)
   const selectedCount = Object.keys(lines).length
-  const groups = groupByCategory(supplier.items)
+  const allCategories = getCategories(supplier)
+  const groups = groupSupplierItems(supplier).filter(
+    ([name, items]) => (category === ALL_CATEGORIES || name === category) && (editMode || items.length > 0),
+  )
 
   return (
     <section aria-labelledby="checklist-title" className="flex flex-col gap-4">
@@ -71,17 +83,32 @@ export function Checklist({ supplier }: { supplier: Supplier }) {
               <Plus aria-hidden />
             </Button>
           </div>
+          {items.length === 0 && <p className="px-4 py-4 text-sm text-muted-foreground">אין מצרכים בקטגוריה הזו.</p>}
           <ul className="divide-y">
-            {items.map((item) => (
-              <ItemRow
-                key={item.id}
-                item={item}
-                line={lines[item.id]}
-                onToggle={() => actions.toggleItem(supplier.id, item)}
-                onPatch={(patch) => actions.patchLine(supplier.id, item.id, patch)}
-                onEdit={() => setEditing({ item })}
-              />
-            ))}
+            {items.map((item, index) =>
+              editMode ? (
+                <EditItemRow
+                  key={item.id}
+                  item={item}
+                  category={category}
+                  categories={allCategories}
+                  isFirst={index === 0}
+                  isLast={index === items.length - 1}
+                  onMove={(offset) => actions.moveItem(supplier.id, item.id, offset)}
+                  onCategoryChange={(next) => actions.setItemCategory(supplier.id, item.id, next)}
+                  onEdit={() => setEditing({ item })}
+                />
+              ) : (
+                <ItemRow
+                  key={item.id}
+                  item={item}
+                  line={lines[item.id]}
+                  onToggle={() => actions.toggleItem(supplier.id, item)}
+                  onPatch={(patch) => actions.patchLine(supplier.id, item.id, patch)}
+                  onEdit={() => setEditing({ item })}
+                />
+              ),
+            )}
           </ul>
         </div>
       ))}
@@ -94,6 +121,66 @@ export function Checklist({ supplier }: { supplier: Supplier }) {
         defaultCategory={editing?.category}
       />
     </section>
+  )
+}
+
+function EditItemRow({
+  item,
+  categories,
+  isFirst,
+  isLast,
+  onMove,
+  onCategoryChange,
+  onEdit,
+}: {
+  item: Item
+  category: string
+  categories: string[]
+  isFirst: boolean
+  isLast: boolean
+  onMove: (offset: -1 | 1) => void
+  onCategoryChange: (category: string) => void
+  onEdit: () => void
+}) {
+  return (
+    <li className="flex flex-wrap items-center gap-2 px-4 py-2.5">
+      <div className="flex flex-col">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`הזז את ${item.name} למעלה`}
+          disabled={isFirst}
+          onClick={() => onMove(-1)}
+        >
+          <ChevronUp aria-hidden />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`הזז את ${item.name} למטה`}
+          disabled={isLast}
+          onClick={() => onMove(1)}
+        >
+          <ChevronDown aria-hidden />
+        </Button>
+      </div>
+      <span className="min-w-0 flex-1 truncate">{item.name}</span>
+      <select
+        aria-label={`קטגוריה של ${item.name}`}
+        value={categoryOf(item)}
+        onChange={(e) => onCategoryChange(e.target.value)}
+        className="h-9 max-w-40 rounded-lg border bg-card px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        {categories.map((c) => (
+          <option key={c} value={c}>
+            {c}
+          </option>
+        ))}
+      </select>
+      <Button variant="ghost" size="icon-sm" aria-label={`ערוך ${item.name}`} onClick={onEdit}>
+        <Pencil aria-hidden />
+      </Button>
+    </li>
   )
 }
 

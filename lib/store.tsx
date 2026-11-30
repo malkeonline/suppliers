@@ -1,8 +1,8 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { createSeedState, STORAGE_KEY } from './seed'
-import { todayKey, uid } from './order-utils'
+import { createSeedState, rahatSupplier, SEED_VERSION, STORAGE_KEY } from './seed'
+import { categoryOf, getCategories, todayKey, uid } from './order-utils'
 import type {
   AlertDayStatus,
   AppState,
@@ -148,6 +148,85 @@ function createActions(update: Updater) {
       })
     },
 
+    addCategory(supplierId: string, name: string) {
+      const trimmed = name.trim()
+      if (!trimmed) return
+      update((s) =>
+        mapSupplier(s, supplierId, (sup) => {
+          const categories = getCategories(sup)
+          return categories.includes(trimmed) ? sup : { ...sup, categories: [...categories, trimmed] }
+        }),
+      )
+    },
+    renameCategory(supplierId: string, from: string, to: string) {
+      const trimmed = to.trim()
+      if (!trimmed || trimmed === from) return
+      update((s) =>
+        mapSupplier(s, supplierId, (sup) => {
+          const categories = getCategories(sup)
+          if (categories.includes(trimmed)) return sup
+          return {
+            ...sup,
+            categories: categories.map((c) => (c === from ? trimmed : c)),
+            items: sup.items.map((it) => (categoryOf(it) === from ? { ...it, category: trimmed } : it)),
+          }
+        }),
+      )
+    },
+    moveCategory(supplierId: string, name: string, offset: -1 | 1) {
+      update((s) =>
+        mapSupplier(s, supplierId, (sup) => {
+          const categories = getCategories(sup)
+          const from = categories.indexOf(name)
+          const to = from + offset
+          if (from < 0 || to < 0 || to >= categories.length) return sup
+          const next = [...categories]
+          ;[next[from], next[to]] = [next[to], next[from]]
+          return { ...sup, categories: next }
+        }),
+      )
+    },
+    deleteCategory(supplierId: string, name: string) {
+      update((s) =>
+        mapSupplier(s, supplierId, (sup) =>
+          sup.items.some((it) => categoryOf(it) === name)
+            ? sup
+            : { ...sup, categories: getCategories(sup).filter((c) => c !== name) },
+        ),
+      )
+    },
+    setItemCategory(supplierId: string, itemId: string, category: string) {
+      update((s) =>
+        mapSupplier(s, supplierId, (sup) => {
+          const item = sup.items.find((it) => it.id === itemId)
+          if (!item || categoryOf(item) === category) return sup
+          const categories = getCategories(sup)
+          return {
+            ...sup,
+            categories,
+            items: [...sup.items.filter((it) => it.id !== itemId), { ...item, category }],
+          }
+        }),
+      )
+    },
+    moveItem(supplierId: string, itemId: string, offset: -1 | 1) {
+      update((s) =>
+        mapSupplier(s, supplierId, (sup) => {
+          const index = sup.items.findIndex((it) => it.id === itemId)
+          if (index < 0) return sup
+          const category = categoryOf(sup.items[index])
+          let target = index + offset
+          while (target >= 0 && target < sup.items.length && categoryOf(sup.items[target]) !== category) {
+            target += offset
+          }
+          if (target < 0 || target >= sup.items.length) return sup
+          const items = [...sup.items]
+          ;[items[index], items[target]] = [items[target], items[index]]
+          return { ...sup, items }
+        }),
+      )
+    },
+
     saveAlert(alert: Omit<MandatoryAlert, 'id'> & { id?: string }) {
       update((s) => {
         if (alert.id) {
@@ -287,6 +366,12 @@ function loadState(): AppState {
     if (!raw) return seed
     const parsed = JSON.parse(raw) as Partial<AppState>
     const merged = { ...seed, ...parsed }
+    if ((parsed.version ?? 1) < SEED_VERSION) {
+      if (!merged.suppliers.some((sup) => sup.id === rahatSupplier.id)) {
+        merged.suppliers = [...merged.suppliers, rahatSupplier]
+      }
+      merged.version = SEED_VERSION
+    }
     const today = todayKey()
     merged.scheduled = (merged.scheduled ?? []).filter((job) => job.date === today || job.status === 'pending')
     return merged

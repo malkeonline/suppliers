@@ -58,6 +58,31 @@ export function getMessage(supplier: Supplier, draft: Draft | undefined) {
   return draft?.customMessage ?? buildMessage(supplier, draft)
 }
 
+export const DEFAULT_CATEGORY = 'כללי'
+
+export function categoryOf(item: { category: string }) {
+  return item.category.trim() || DEFAULT_CATEGORY
+}
+
+/** Saved category order first, then any category that only exists on items. */
+export function getCategories(supplier: { items: { category: string }[]; categories?: string[] }) {
+  const ordered = [...(supplier.categories ?? [])]
+  for (const item of supplier.items) {
+    const name = categoryOf(item)
+    if (!ordered.includes(name)) ordered.push(name)
+  }
+  return ordered
+}
+
+export function groupSupplierItems<T extends { category: string }>(supplier: {
+  items: T[]
+  categories?: string[]
+}) {
+  return getCategories(supplier).map(
+    (category) => [category, supplier.items.filter((item) => categoryOf(item) === category)] as const,
+  )
+}
+
 export function groupByCategory<T extends { category: string }>(items: T[]) {
   const groups = new Map<string, T[]>()
   for (const item of items) {

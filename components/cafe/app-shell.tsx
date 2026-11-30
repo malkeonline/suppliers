@@ -6,14 +6,15 @@ import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { cn } from '@/lib/utils'
 import { pendingToday } from '@/lib/alerts'
-import { todayKey } from '@/lib/order-utils'
+import { getCategories, todayKey } from '@/lib/order-utils'
 import { useStore } from '@/lib/store'
 import { AlarmOverlay } from './alarm-overlay'
 import { AlertsSheet } from './alerts-sheet'
+import { ALL_CATEGORIES, CategoryBar } from './category-bar'
 import { Checklist } from './checklist'
 import { HistorySheet } from './history-sheet'
 import { MessagePanel } from './message-panel'
-import { useLockApp } from './onboarding-gate'
+import { useAppLock } from './onboarding-gate'
 import { SettingsDialog } from './settings-dialog'
 import { SupplierDialog } from './supplier-dialog'
 import { useAlarmEngine } from './use-alarm-engine'
@@ -24,10 +25,16 @@ export function AppShell() {
   const [alertsOpen, setAlertsOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const lockApp = useLockApp()
+  const { lock: lockApp, faceLockEnabled } = useAppLock()
   const [supplierDialog, setSupplierDialog] = useState<'new' | 'edit' | null>(null)
+  const [categoryFilter, setCategoryFilter] = useState({ supplierId: '', category: ALL_CATEGORIES })
+  const [editCategories, setEditCategories] = useState(false)
 
   const supplier = state.suppliers.find((s) => s.id === activeSupplierId) ?? state.suppliers[0] ?? null
+  const activeCategory =
+    supplier && categoryFilter.supplierId === supplier.id && getCategories(supplier).includes(categoryFilter.category)
+      ? categoryFilter.category
+      : ALL_CATEGORIES
   const pendingCount = hydrated ? pendingToday(state).length : 0
   const today = todayKey()
   const selectedCount = supplier ? Object.keys(state.drafts[supplier.id]?.lines ?? {}).length : 0
@@ -45,16 +52,18 @@ export function AppShell() {
   </p>
           </div>
           <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="icon-lg"
-              className="text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground"
-              aria-label="נעל אפליקציה"
-              title="נעל אפליקציה"
-              onClick={lockApp}
-            >
-              <Lock className="size-5" aria-hidden />
-            </Button>
+            {faceLockEnabled && (
+              <Button
+                variant="ghost"
+                size="icon-lg"
+                className="text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground"
+                aria-label="נעל אפליקציה"
+                title="נעל אפליקציה"
+                onClick={lockApp}
+              >
+                <Lock className="size-5" aria-hidden />
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon-lg"
@@ -127,6 +136,17 @@ export function AppShell() {
             </li>
           </ul>
         </nav>
+        {hydrated && supplier && (
+          <div className="text-foreground">
+            <CategoryBar
+              supplier={supplier}
+              selected={activeCategory}
+              onSelect={(category) => setCategoryFilter({ supplierId: supplier.id, category })}
+              editMode={editCategories}
+              onEditModeChange={setEditCategories}
+            />
+          </div>
+        )}
       </header>
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-5 pb-28 lg:pb-8">
@@ -147,7 +167,7 @@ export function AppShell() {
               </Button>
             </div>
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start">
-              <Checklist supplier={supplier} />
+              <Checklist supplier={supplier} category={activeCategory} editMode={editCategories} />
               <div id="order-panel" className="scroll-mt-32 lg:sticky lg:top-36">
                 <MessagePanel key={supplier.id} supplier={supplier} />
               </div>

@@ -7,6 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { getCategories } from '@/lib/order-utils'
 import { useStore } from '@/lib/store'
 import type { Item, Supplier } from '@/lib/types'
 
@@ -50,7 +51,7 @@ function ItemForm({
   onDone: () => void
 }) {
   const { actions } = useStore()
-  const categories = Array.from(new Set(supplier.items.map((it) => it.category)))
+  const categories = getCategories(supplier)
   const [name, setName] = useState(item?.name ?? '')
   const [category, setCategory] = useState(item?.category ?? defaultCategory ?? categories[0] ?? '')
   const [unit, setUnit] = useState(item?.unit ?? 'יח׳')

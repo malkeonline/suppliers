@@ -14,6 +14,7 @@ export type Supplier = {
   greeting: string
   footer: string
   items: Item[]
+  categories?: string[]
 }
 
 export type DraftLine = {
