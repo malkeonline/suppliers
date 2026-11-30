@@ -83,4 +83,5 @@ export type AppState = {
   scheduled: ScheduledSend[]
   managerPhone: string
   quickSend?: boolean
+  defaultSupplierId?: string | null
 }

@@ -1,8 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { ScanFace } from 'lucide-react'
+import { RotateCcw, ScanFace } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -13,11 +14,14 @@ import {
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { describeError, disableFaceLock, enableFaceLock } from '@/lib/biometric'
+import { useStore } from '@/lib/store'
 import { useAppLock } from './onboarding-gate'
 
 export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { faceLockEnabled, setLockMode } = useAppLock()
+  const { actions, setActiveSupplierId } = useStore()
   const [busy, setBusy] = useState(false)
+  const [confirmReset, setConfirmReset] = useState(false)
 
   const toggle = async (enabled: boolean) => {
     if (!enabled) {
@@ -38,12 +42,26 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
     }
   }
 
+  const reset = () => {
+    actions.resetAll()
+    setActiveSupplierId(null)
+    setConfirmReset(false)
+    onOpenChange(false)
+    toast.success('הרשימות אופסו לברירת המחדל')
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) setConfirmReset(false)
+        onOpenChange(o)
+      }}
+    >
       <DialogContent dir="rtl" className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>הגדרות</DialogTitle>
-          <DialogDescription>אבטחת הכניסה לאפליקציה במכשיר הזה.</DialogDescription>
+          <DialogDescription>אבטחה וניהול נתונים במכשיר הזה.</DialogDescription>
         </DialogHeader>
         <div className="flex items-center gap-3 rounded-xl border bg-card p-4">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -59,6 +77,35 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           </div>
           <Switch id="face-lock" checked={faceLockEnabled} onCheckedChange={toggle} disabled={busy} />
         </div>
+
+        <section aria-labelledby="reset-title" className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+          <div className="flex flex-col gap-1">
+            <h3 id="reset-title" className="text-base font-medium">
+              איפוס נתונים לברירת מחדל
+            </h3>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              מוחק את כל השינויים, הטיוטות וההיסטוריה, וטוען מחדש את הספקים: כהן, ירקן, רהט, מחלבה, מאפייה, חד-פעמי.
+            </p>
+          </div>
+          {confirmReset ? (
+            <div className="flex flex-col gap-2" role="alert">
+              <p className="text-sm font-medium text-destructive">בטוחים? אי אפשר לבטל פעולה זו.</p>
+              <div className="flex gap-2">
+                <Button variant="destructive" className="flex-1" onClick={reset}>
+                  כן, אפס הכל
+                </Button>
+                <Button variant="outline" className="flex-1" onClick={() => setConfirmReset(false)}>
+                  ביטול
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button variant="outline" onClick={() => setConfirmReset(true)}>
+              <RotateCcw aria-hidden />
+              אפס רשימות לברירת מחדל
+            </Button>
+          )}
+        </section>
       </DialogContent>
     </Dialog>
   )

@@ -75,9 +75,31 @@ function createActions(update: Updater) {
           suppliers: s.suppliers.filter((sup) => sup.id !== id),
           alerts: s.alerts.filter((a) => a.supplierId !== id),
           scheduled: s.scheduled.filter((job) => job.supplierId !== id),
+          defaultSupplierId: s.defaultSupplierId === id ? null : s.defaultSupplierId,
           drafts,
         }
       })
+    },
+    moveSupplier(id: string, offset: -1 | 1) {
+      update((s) => {
+        const from = s.suppliers.findIndex((sup) => sup.id === id)
+        const to = from + offset
+        if (from < 0 || to < 0 || to >= s.suppliers.length) return s
+        const suppliers = [...s.suppliers]
+        ;[suppliers[from], suppliers[to]] = [suppliers[to], suppliers[from]]
+        return { ...s, suppliers }
+      })
+    },
+    toggleDefaultSupplier(id: string) {
+      update((s) => ({ ...s, defaultSupplierId: s.defaultSupplierId === id ? null : id }))
+    },
+    resetAll() {
+      try {
+        localStorage.removeItem(STORAGE_KEY)
+      } catch {
+        // Storage unavailable; the in-memory reset below still applies.
+      }
+      update(() => createSeedState())
     },
 
     toggleItem(supplierId: string, item: Item) {
@@ -388,7 +410,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   stateRef.current = state
 
   useEffect(() => {
-    setState(loadState())
+    const loaded = loadState()
+    setState(loaded)
+    if (loaded.defaultSupplierId) setActiveSupplierId(loaded.defaultSupplierId)
     setHydrated(true)
   }, [])
 

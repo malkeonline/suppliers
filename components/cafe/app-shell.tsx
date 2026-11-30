@@ -4,9 +4,8 @@ import { useState } from 'react'
 import { Bell, History, Lock, Pencil, Plus, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
-import { cn } from '@/lib/utils'
 import { pendingToday } from '@/lib/alerts'
-import { getCategories, todayKey } from '@/lib/order-utils'
+import { getCategories } from '@/lib/order-utils'
 import { useStore } from '@/lib/store'
 import { AlarmOverlay } from './alarm-overlay'
 import { AlertsSheet } from './alerts-sheet'
@@ -16,27 +15,33 @@ import { HistorySheet } from './history-sheet'
 import { MessagePanel } from './message-panel'
 import { useAppLock } from './onboarding-gate'
 import { SettingsDialog } from './settings-dialog'
+import { SupplierBar } from './supplier-bar'
 import { SupplierDialog } from './supplier-dialog'
 import { useAlarmEngine } from './use-alarm-engine'
 
 export function AppShell() {
-  const { state, hydrated, activeSupplierId, setActiveSupplierId } = useStore()
+  const { state, hydrated, activeSupplierId } = useStore()
   const activeAlarm = useAlarmEngine()
   const [alertsOpen, setAlertsOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const { lock: lockApp, faceLockEnabled } = useAppLock()
-  const [supplierDialog, setSupplierDialog] = useState<'new' | 'edit' | null>(null)
+  const [supplierDialog, setSupplierDialog] = useState<{ id: string | null } | null>(null)
   const [categoryFilter, setCategoryFilter] = useState({ supplierId: '', category: ALL_CATEGORIES })
   const [editCategories, setEditCategories] = useState(false)
+  const [editSuppliers, setEditSuppliers] = useState(false)
 
-  const supplier = state.suppliers.find((s) => s.id === activeSupplierId) ?? state.suppliers[0] ?? null
+  const supplier =
+    state.suppliers.find((s) => s.id === activeSupplierId) ??
+    state.suppliers.find((s) => s.id === state.defaultSupplierId) ??
+    state.suppliers[0] ??
+    null
+  const dialogSupplier = supplierDialog?.id ? (state.suppliers.find((s) => s.id === supplierDialog.id) ?? null) : null
   const activeCategory =
     supplier && categoryFilter.supplierId === supplier.id && getCategories(supplier).includes(categoryFilter.category)
       ? categoryFilter.category
       : ALL_CATEGORIES
   const pendingCount = hydrated ? pendingToday(state).length : 0
-  const today = todayKey()
   const selectedCount = supplier ? Object.keys(state.drafts[supplier.id]?.lines ?? {}).length : 0
 
   return (
@@ -100,42 +105,13 @@ export function AppShell() {
           </div>
         </div>
 
-        <nav aria-label="ספקים" className="mx-auto max-w-6xl">
-          <ul className="flex gap-1.5 overflow-x-auto px-4 pb-3 [scrollbar-width:none]">
-            {state.suppliers.map((s) => {
-              const active = s.id === supplier?.id
-              const done = state.completions[s.id] === today
-              return (
-                <li key={s.id} className="shrink-0">
-                  <button
-                    type="button"
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => setActiveSupplierId(s.id)}
-                    className={cn(
-                      'flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-accent',
-                      active
-                        ? 'bg-primary-foreground text-primary'
-                        : 'bg-primary-foreground/10 text-primary-foreground hover:bg-primary-foreground/20',
-                    )}
-                  >
-                    {s.name}
-                    {done && <span aria-label="נשלח היום" className="size-2 rounded-full bg-accent" />}
-                  </button>
-                </li>
-              )
-            })}
-            <li className="shrink-0">
-              <button
-                type="button"
-                onClick={() => setSupplierDialog('new')}
-                className="flex h-9 items-center gap-1 rounded-full border border-dashed border-primary-foreground/40 px-3 text-sm text-primary-foreground/90 outline-none hover:bg-primary-foreground/10 focus-visible:ring-3 focus-visible:ring-accent"
-              >
-                <Plus className="size-4" aria-hidden />
-                ספק
-              </button>
-            </li>
-          </ul>
-        </nav>
+        <SupplierBar
+          activeId={supplier?.id ?? null}
+          editMode={editSuppliers}
+          onEditModeChange={setEditSuppliers}
+          onAdd={() => setSupplierDialog({ id: null })}
+          onEdit={(id) => setSupplierDialog({ id })}
+        />
         {hydrated && supplier && (
           <div className="text-foreground">
             <CategoryBar
@@ -161,7 +137,7 @@ export function AppShell() {
                   {supplier.phone || 'ללא מספר טלפון'}
                 </p>
               </div>
-              <Button variant="outline" size="sm" onClick={() => setSupplierDialog('edit')}>
+              <Button variant="outline" size="sm" onClick={() => setSupplierDialog({ id: supplier.id })}>
                 <Pencil aria-hidden />
                 פרטי ספק
               </Button>
@@ -176,7 +152,7 @@ export function AppShell() {
         ) : (
           <div className="flex flex-col items-center gap-4 py-20 text-center">
             <p className="text-muted-foreground">אין ספקים עדיין.</p>
-            <Button onClick={() => setSupplierDialog('new')}>
+            <Button onClick={() => setSupplierDialog({ id: null })}>
               <Plus aria-hidden />
               הוסיפו ספק ראשון
             </Button>
@@ -199,7 +175,7 @@ export function AppShell() {
       <SupplierDialog
         open={supplierDialog !== null}
         onOpenChange={(o) => !o && setSupplierDialog(null)}
-        supplier={supplierDialog === 'edit' ? supplier : null}
+        supplier={dialogSupplier}
       />
       <AlertsSheet open={alertsOpen} onOpenChange={setAlertsOpen} />
       <HistorySheet open={historyOpen} onOpenChange={setHistoryOpen} />
