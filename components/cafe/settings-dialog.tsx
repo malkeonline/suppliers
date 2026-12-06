@@ -16,6 +16,7 @@ import { Switch } from '@/components/ui/switch'
 import { describeError, disableFaceLock, enableFaceLock } from '@/lib/biometric'
 import { useStore } from '@/lib/store'
 import { useAppLock } from './onboarding-gate'
+import { PushPanel } from './push-panel'
 
 export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { faceLockEnabled, setLockMode } = useAppLock()
@@ -58,7 +59,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
         onOpenChange(o)
       }}
     >
-      <DialogContent dir="rtl" className="sm:max-w-sm">
+      <DialogContent dir="rtl" className="max-h-[90dvh] overflow-y-auto sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>הגדרות</DialogTitle>
           <DialogDescription>אבטחה וניהול נתונים במכשיר הזה.</DialogDescription>
@@ -77,6 +78,8 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           </div>
           <Switch id="face-lock" checked={faceLockEnabled} onCheckedChange={toggle} disabled={busy} />
         </div>
+
+        <PushPanel />
 
         <section aria-labelledby="reset-title" className="flex flex-col gap-3 rounded-xl border bg-card p-4">
           <div className="flex flex-col gap-1">

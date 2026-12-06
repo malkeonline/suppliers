@@ -425,6 +425,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state, hydrated])
 
+  const reminderSnapshot = useMemo(
+    () =>
+      JSON.stringify({
+        alerts: state.alerts,
+        completions: state.completions,
+        alertStatus: state.alertStatus,
+        managerPhone: state.managerPhone,
+        suppliers: state.suppliers.map((s) => ({ id: s.id, name: s.name })),
+      }),
+    [state.alerts, state.completions, state.alertStatus, state.managerPhone, state.suppliers],
+  )
+
+  useEffect(() => {
+    if (!hydrated) return
+    const timer = setTimeout(() => {
+      fetch('/api/push/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: reminderSnapshot }).catch(
+        () => {},
+      )
+    }, 1500)
+    return () => clearTimeout(timer)
+  }, [reminderSnapshot, hydrated])
+
   const update = useCallback<Updater>((fn) => setState((s) => fn(s)), [])
   const actions = useMemo(() => createActions(update), [update])
 
