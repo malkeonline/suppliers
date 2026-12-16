@@ -36,3 +36,7 @@ create table if not exists public.reminder_log (
 alter table public.push_subscriptions enable row level security;
 alter table public.reminder_state enable row level security;
 alter table public.reminder_log enable row level security;
+
+grant usage on schema public to service_role;
+grant all privileges on table public.push_subscriptions, public.reminder_state, public.reminder_log to service_role;
+grant usage, select on all sequences in schema public to service_role;
