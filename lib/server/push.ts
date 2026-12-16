@@ -54,7 +54,8 @@ export async function sendPushToAll(payload: PushPayload): Promise<PushResult> {
         await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
           body,
-          { TTL: 60 * 60, urgency: 'high', topic: payload.tag?.slice(0, 32).replace(/[^A-Za-z0-9_-]/g, '') || undefined },
+          // No Topic header: Apple's push service rejects it with BadWebPushTopic.
+          { TTL: 60 * 60, urgency: 'high' },
         )
         sent++
       } catch (err) {
