@@ -1,6 +1,7 @@
 import { registerServiceWorker } from './alerts'
+import { VAPID_PUBLIC_KEY } from './vapid'
 
-export const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ''
+export { VAPID_PUBLIC_KEY }
 
 export function pushSupported() {
   return typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window

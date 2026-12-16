@@ -1,6 +1,7 @@
 import 'server-only'
 import * as webpush from 'web-push'
 import { getSupabaseAdmin, isMissingTable, MISSING_TABLES_MESSAGE } from './supabase-admin'
+import { normalizeVapidSubject, VAPID_PUBLIC_KEY } from '../vapid'
 
 export type PushPayload = {
   title: string
@@ -15,12 +16,15 @@ export type PushResult = { sent: number; removed: number; failed: number; error?
 
 let configured = false
 
+export function getVapidPrivateKey() {
+  return (process.env.VAPID_PRIVATE_KEY || process.env.privateKey || '').trim()
+}
+
 function configureVapid() {
-  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
-  const privateKey = process.env.VAPID_PRIVATE_KEY
-  if (!publicKey || !privateKey) return false
+  const privateKey = getVapidPrivateKey()
+  if (!privateKey) return false
   if (!configured) {
-    webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@cafe.local', publicKey, privateKey)
+    webpush.setVapidDetails(normalizeVapidSubject(process.env.VAPID_SUBJECT), VAPID_PUBLIC_KEY, privateKey)
     configured = true
   }
   return true
